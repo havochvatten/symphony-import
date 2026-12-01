@@ -209,6 +209,14 @@ Georeferencing in `.tfw`/`.prj` files next to a plain TIFF is not accepted, sinc
 ```
 gdal_translate -a_srs <raster>.prj <raster> <new raster>
 ```
+Both rasters must also lie on the same grid: the same coordinate reference system, size, origin and pixel size. Symphony pairs the ecosystem and pressure values by pixel position and does not check this itself, so rasters on different grids would give wrong results without any error. A new baseline version is refused when the grids differ, and the error lists each difference. GDAL warps a raster onto the grid of the other, with the values given in the error:
+```
+gdalwarp -t_srs <crs> -tr <xres> <yres> -te <xmin> <ymin> <xmax> <ymax> <raster> <new raster>
+```
+Two rasters in the same coordinate reference system count as different when only one of them names its EPSG code, as happens with a `.prj` file without one. Assigning the code to the other is then enough:
+```
+gdal_translate -a_srs EPSG:<code> <raster> <new raster>
+```
 Only the tags of the rasters are read, not their pixel data, so the size of the files does not matter.
 
 ### Metadata

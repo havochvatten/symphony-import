@@ -15,6 +15,9 @@ class InstallBaselineTest extends CliTestBase {
     private static final String TEST_BASELINE_DESC = "Baseline version description";
     private static final String TEST_VALID_FROM_DATE = "2030-01-01";
 
+    // Lies on another grid than TEST_TIFF_E_PATH: other origin and size
+    private static final String OTHER_GRID_TIFF = absoluteResourcePath("/baseline/geotiff-grid-reference.tif");
+
     public InstallBaselineTest() {
         super(false);
     }
@@ -98,5 +101,21 @@ class InstallBaselineTest extends CliTestBase {
                 fail(ex.getMessage());
             }
         }, "y", "y", "y", "y", "y");
+    }
+
+    @Test
+    void newBaselineStopsBeforeThePromptWhenTheStacksAreOnDifferentGrids() throws SQLException {
+        String[] args = testCaseArgs("-n",
+            "-bvN", TEST_BASELINE_NAME,
+            "-bvpE", TEST_TIFF_E_PATH,
+            "-bvpP", OTHER_GRID_TIFF);
+
+        // No answer queued: the import must stop before asking
+        queueInteraction(() -> assertTrue(new SymphonySetup(args).hasFailed()));
+
+        String err = displaceErr.toString();
+        assertTrue(err.contains("origin: ") && err.contains("gdalwarp"), err);
+        assertFalse(displaceOut.toString().contains("Pending baseline version installation"), displaceOut.toString());
+        assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME));
     }
 }
