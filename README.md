@@ -264,6 +264,12 @@ A valid sensitivity score must be present in each cell in the table body as a re
 ### Calculation areas
 Calculation areas should be provided as a [GeoPackage](www.geopackage.org) file containing the area polygons that are to be coupled to the baseline. All polygons should define two attributes, a 'name' attribute (either indicated by the `-caP`/`--calcAreaNameProperty` or defaulting to "name") and the 'matrixName' which will be used to determine (by 'name' - ie value of `sensitivitymatrix.sensm_name` column) which sensitivity matrix that calculations for spatial extents inside the specified area polygon will apply, by default.
 
+The GeoPackage must be in EPSG:4326 (WGS 84 longitude/latitude): Symphony stores the areas that way and projects them onto the raster grid when it calculates, and nothing reprojects them on import. A GeoPackage with layers in another coordinate reference system, or without one, is refused, naming the layers. GDAL reprojects the file, or assigns EPSG:4326 when the coordinates already are longitude/latitude but the CRS is missing:
+```
+ogr2ogr -t_srs EPSG:4326 <new>.gpkg <file>.gpkg
+ogr2ogr -a_srs EPSG:4326 <new>.gpkg <file>.gpkg
+```
+
 Additionally, calculation area polygons may define three optional properties: 'areaType', 'addMatrices' and 'maxValue'. If given, 'areaType' must be an integer value specifying a corresponding "area type" id (`areatype.atype_id` in the database) for the calculation area.  
 Please note that "area types" _can not_ presently be imported using this tool (see [Limitations](#limitations)).
 

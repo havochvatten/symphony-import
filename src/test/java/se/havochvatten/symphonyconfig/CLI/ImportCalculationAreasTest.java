@@ -157,6 +157,56 @@ class ImportCalculationAreasTest extends CliTestBase {
             "No calculation area may be written when any maxValue is unusable");
     }
 
+    private String importFailingCalculationAreas(String gpkg) throws Exception {
+        getDbInterface().provideDummySensitivityMatrixForCalcArea(bvId, csvMatrixCompleteName);
+
+        String[] args = testCaseArgs("-u", "-bv", String.valueOf(bvId), "-caF", gpkg, "-caDA");
+
+        queueInteraction(() -> {
+            SymphonySetup setup = new SymphonySetup(args);
+            assertTrue(setup.hasFailed(), "A GeoPackage not in EPSG:4326 must fail the import");
+        }, "y");
+
+        assertEquals(0, getDbInterface().countCoupledCalculationAreas(bvId),
+            "No calculation area may be written from a GeoPackage not in EPSG:4326");
+        return displaceErr.toString();
+    }
+
+    @Test
+    void importRejectsAGeoPackageInAnotherCrsAndWritesNoArea() throws Exception {
+        // Areas are stored as longitude/latitude: projected coordinates would land in the wrong place
+        String errorOutput = importFailingCalculationAreas(calculationAreaPackageEpsg3035);
+
+        for (String expected : List.of("TestCalcArea1", "TestCalcArea2", "EPSG:3035", "EPSG:4326",
+                                       "ogr2ogr -t_srs EPSG:4326")) {
+            assertTrue(errorOutput.contains(expected), "The error should mention '" + expected + "': " + errorOutput);
+        }
+    }
+
+    @Test
+    void importRejectsAGeoPackageWithoutACrs() throws Exception {
+        String errorOutput = importFailingCalculationAreas(calculationAreaPackageNoCrs);
+
+        for (String expected : List.of("TestCalcArea1", "no CRS", "ogr2ogr -a_srs EPSG:4326")) {
+            assertTrue(errorOutput.contains(expected), "The error should mention '" + expected + "': " + errorOutput);
+        }
+    }
+
+    @Test
+    void importRejectsAGeoPackageWithTheUndefinedSrsGdalWrites() throws Exception {
+        // GDAL and QGIS store a layer without CRS as srs_id 99999, "Undefined SRS"
+        String errorOutput = importFailingCalculationAreas(calculationAreaPackageUndefinedSrs);
+
+        assertTrue(errorOutput.contains("TestCalcArea1 (no CRS)"), errorOutput);
+    }
+
+    @Test
+    void importNamesACrsWithoutEpsgCode() throws Exception {
+        String errorOutput = importFailingCalculationAreas(calculationAreaPackageCrs84);
+
+        assertTrue(errorOutput.contains("TestCalcArea1 (WGS 84 (CRS84))"), errorOutput);
+    }
+
     @Test
     void importRoundsPolygonCoordinatesToSevenDecimalsByDefault() throws Exception {
         assertImportedAtPrecision(7);
