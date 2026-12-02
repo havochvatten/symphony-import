@@ -1,0 +1,6 @@
+{
+  "resources":{
+  "includes":[{
+    "pattern":"\\Qorg/geotools/referencing/factory/epsg/hsql/EPSG.zip\\E"
+  }]}
+}
