@@ -102,6 +102,11 @@ csvSettings:                      # Optional. Override CSV parsing defaults.
 The `metadata`, `matrices`, `calculationAreas`, and `csvSettings` sections are all optional and can be omitted for a 
 minimal baseline shell that is populated later via `update` operations.
 
+A `newBaseline` run is all or nothing. If a step after the baseline version is installed fails, its
+confirmation is declined, or the run is interrupted with Ctrl+C, the baseline version is removed
+again together with whatever the run had already imported to it. The same configuration can then
+be rerun once the cause is fixed. The same holds for `-n` on the command line.
+
 ---
 
 ## `update` - Update data coupled to an existing baseline version

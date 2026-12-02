@@ -1,0 +1,25 @@
+# Invalid by design: metadata and matrix import, then the calculation areas fail validation,
+# so the run must leave no baseline version (nor its metadata and matrix) behind.
+
+operation: newBaseline
+
+baseline:
+  name: test-import-tiff
+  validFrom: "2027-01-01"
+  locale: en
+  ecoPath: ../baseline/symphony-import-test-BaselineE.tiff
+  pressurePath: ../baseline/symphony-import-test-BaselineP.tiff
+
+metadata:
+  - file: metadata-wellformed-complete-en.csv
+    language: en
+
+matrices:
+  - file: matrix-wellformed-en.csv
+    name: Complete sensitivity matrix TEST
+    language: en
+
+calculationAreas:
+  file: calcarea-package-maxvalue-faulty.gpkg
+  nameProperty: name
+  allDefault: true

@@ -85,6 +85,24 @@ public class DbTestInterface extends DbInterface {
         super(database, username, password, schema, port, host);
     }
 
+    /**
+     * Makes every {@code operation} ("INSERT", "DELETE") on a table fail with {@code message}, to
+     * simulate a database error in the middle of a run. Undo with {@link #stopFailing(String)}.
+     */
+    public void failEvery(String operation, String table, String message) throws SQLException {
+        qr.update(getConnection(), String.format(
+            "CREATE OR REPLACE FUNCTION %1$s.simulated_failure() RETURNS trigger LANGUAGE plpgsql AS "
+                + "$$ BEGIN RAISE EXCEPTION '%2$s'; END $$", schema, message));
+        qr.update(getConnection(), String.format(
+            "CREATE TRIGGER simulated_failure BEFORE %3$s ON %1$s.%2$s "
+                + "FOR EACH ROW EXECUTE FUNCTION %1$s.simulated_failure()", schema, table, operation));
+    }
+
+    public void stopFailing(String table) throws SQLException {
+        qr.update(getConnection(), String.format("DROP TRIGGER IF EXISTS simulated_failure ON %s.%s", schema, table));
+        qr.update(getConnection(), String.format("DROP FUNCTION IF EXISTS %s.simulated_failure()", schema));
+    }
+
     public int installTestBaselineVersion() {
         if (testBvId == null) {
             testBvId = installBaselineVersion(DEFAULT_TEST_BASELINE_NAME, LocalDate.now());

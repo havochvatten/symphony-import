@@ -23,6 +23,9 @@ public class FileBasedImportTest extends CliTestBase {
     private static final String MINIMAL_CONFIG_PATH = "src/test/resources/import/baseline-minimal.yaml";
     private static final String NATIONAL_AREAS_CONFIG_PATH = "src/test/resources/import/national-areas-import.yaml";
     private static final String MAXVALUE_CONFIG_PATH = "src/test/resources/import/baseline-import-maxvalue.yaml";
+    private static final String FAULTY_METADATA_CONFIG_PATH = "src/test/resources/import/baseline-import-faulty-metadata.yaml";
+    private static final String FAULTY_CALCAREA_CONFIG_PATH = "src/test/resources/import/baseline-import-faulty-calcarea.yaml";
+    private static final String OTHER_CRS_CALCAREA_CONFIG_PATH = "src/test/resources/import/baseline-import-calcarea-other-crs.yaml";
 
     // Lies on another grid than the config file's rasters: other origin and size
     private static final String OTHER_GRID_TIFF = absoluteResourcePath("/baseline/geotiff-grid-reference.tif");
@@ -214,6 +217,84 @@ public class FileBasedImportTest extends CliTestBase {
             Integer id = getDbInterface().getBaselineVersionByName("minimal-baseline");
             if (id != null) {
                 getDbInterface().cleanBaselineVersion(id);
+            }
+        }
+    }
+
+    @Test
+    void failedMetadataLeavesNoBaselineVersion() throws SQLException {
+        assertFailedImportLeavesNoBaselineVersion(FAULTY_METADATA_CONFIG_PATH);
+    }
+
+    @Test
+    void failedCalculationAreasLeaveNoBaselineVersion() throws SQLException {
+        // Metadata and matrix are already written when the calculation areas fail
+        assertFailedImportLeavesNoBaselineVersion(FAULTY_CALCAREA_CONFIG_PATH);
+    }
+
+    @Test
+    void calculationAreasInAnotherCrsLeaveNoBaselineVersion() throws SQLException {
+        // The CRS refusal comes after the baseline version and its metadata and matrix are written
+        assertFailedImportLeavesNoBaselineVersion(OTHER_CRS_CALCAREA_CONFIG_PATH);
+
+        String err = displaceErr.toString();
+        assertTrue(err.contains("EPSG:3035"), err);
+        assertTrue(err.contains("The baseline version installed by this run has been removed again."), err);
+    }
+
+    @Test
+    void aDatabaseErrorIsReportedAsSuchAndRolledBack() throws SQLException {
+        getDbInterface().failEvery("INSERT", "meta_bands", "simulated database failure");
+        try {
+            assertFailedImportLeavesNoBaselineVersion(MAXVALUE_CONFIG_PATH);
+
+            String err = displaceErr.toString();
+            assertTrue(err.contains("Database error: ") && err.contains("simulated database failure"), err);
+            assertTrue(err.contains("has been removed again"), err);
+        } finally {
+            getDbInterface().stopFailing("meta_bands");
+        }
+    }
+
+    @Test
+    void aBaselineVersionThatCannotBeRemovedIsReportedWithAWayForward() throws SQLException {
+        getDbInterface().failEvery("DELETE", "baselineversion", "simulated removal failure");
+        try {
+            queueInteraction(() -> assertTrue(new SymphonySetup(testCaseArgs("-f", FAULTY_METADATA_CONFIG_PATH)).hasFailed()),
+                "y", "y", "y", "y");
+
+            Integer id = getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME);
+            assertNotNull(id, "The trigger should have kept the baseline version");
+            String err = displaceErr.toString();
+            assertTrue(err.contains(String.format("(id %d) could not be removed", id)), err);
+            assertTrue(err.contains("simulated removal failure"), err);
+            assertTrue(err.contains(String.format("update against baseline version id %d", id)), err);
+        } finally {
+            getDbInterface().stopFailing("baselineversion");
+            Integer id = getDbInterface().getBaselineVersionByName(TEST_BASELINE_NAME);
+            if (id != null) {
+                getDbInterface().cleanBaselineVersion(id);
+                getDbInterface().cleanCalculationAreas(id);
+            }
+        }
+    }
+
+    private void assertFailedImportLeavesNoBaselineVersion(String configPath) throws SQLException {
+        String[] args = testCaseArgs("-f", configPath);
+
+        try {
+            queueInteraction(() -> {
+                SymphonySetup setup = new SymphonySetup(args);
+                assertTrue(setup.hasFailed(), "The faulty import should fail");
+            }, "y", "y", "y", "y");
+
+            assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME),
+                "A failed newBaseline run must not leave its baseline version behind");
+        } finally {
+            Integer id = getDbInterface().getBaselineVersionByName(TEST_BASELINE_NAME);
+            if (id != null) {
+                getDbInterface().cleanBaselineVersion(id);
+                getDbInterface().cleanCalculationAreas(id);
             }
         }
     }
