@@ -5,6 +5,8 @@ import se.havochvatten.symphonyconfig.setup.SymphonySetup;
 import se.havochvatten.symphonyconfig.setup.model.Baseline;
 import se.havochvatten.symphonyconfig.setup.model.BaselineVersion;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,6 +53,131 @@ class InstallBaselineTest extends CliTestBase {
                 fail(ex.getMessage());
             }
         }, "y");
+    }
+
+    @Test
+    void failedMetadataLeavesNoBaselineVersion() throws SQLException {
+        String[] args = testCaseArgs("-n",
+            "-bvN", TEST_BASELINE_NAME,
+            "-bvV", TEST_VALID_FROM_DATE,
+            "-bvpE", TEST_TIFF_E_PATH,
+            "-bvpP", TEST_TIFF_P_PATH,
+            "-md", csvMetaFileEmptyTheme,
+            "-mdL", "en");
+
+        try {
+            queueInteraction(() -> {
+                SymphonySetup setup = new SymphonySetup(args);
+                assertTrue(setup.hasFailed(), "The faulty metadata should fail the run");
+            }, "y", "y");
+
+            assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME),
+                "A failed new baseline installation must not leave its baseline version behind");
+        } finally {
+            Integer id = getDbInterface().getBaselineVersionByName(TEST_BASELINE_NAME);
+            if (id != null) {
+                getDbInterface().cleanBaselineVersion(id);
+            }
+        }
+    }
+
+    private String[] newBaselineArgs(String... coupledData) {
+        String[] base = testCaseArgs("-n",
+            "-bvN", TEST_BASELINE_NAME,
+            "-bvV", TEST_VALID_FROM_DATE,
+            "-bvpE", TEST_TIFF_E_PATH,
+            "-bvpP", TEST_TIFF_P_PATH);
+        String[] args = java.util.Arrays.copyOf(base, base.length + coupledData.length);
+        System.arraycopy(coupledData, 0, args, base.length, coupledData.length);
+        return args;
+    }
+
+    private void removeLeftoverTestBaselineVersion() throws SQLException {
+        Integer id = getDbInterface().getBaselineVersionByName(TEST_BASELINE_NAME);
+        if (id != null) {
+            getDbInterface().cleanBaselineVersion(id);
+            getDbInterface().cleanCalculationAreas(id);
+        }
+    }
+
+    @Test
+    void aDeclinedConfirmationRemovesTheNewBaselineVersion() throws SQLException {
+        String[] args = newBaselineArgs("-md", csvMetaFileCompleteEN, "-mdL", "en");
+
+        try {
+            // Confirms the baseline version, declines the metadata
+            queueInteraction(() -> assertTrue(new SymphonySetup(args).hasFailed()), "y", "n");
+
+            assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME));
+            assertTrue(displaceErr.toString().contains("has been removed again"), displaceErr.toString());
+        } finally {
+            removeLeftoverTestBaselineVersion();
+        }
+    }
+
+    @Test
+    void aFailureAfterMetadataAndMatrixRemovesTheNewBaselineVersion() throws SQLException {
+        // Metadata and matrix are written before the calculation areas are refused for their CRS
+        String[] args = newBaselineArgs(
+            "-md", csvMetaFileCompleteEN, "-mdL", "en",
+            "-mx", csvMatrixFileEN, "-mxN", csvMatrixCompleteName, "-mxL", "en",
+            "-caF", calculationAreaPackageEpsg3035, "-caDA");
+
+        try {
+            queueInteraction(() -> assertTrue(new SymphonySetup(args).hasFailed()), "y", "y", "y", "y", "y");
+
+            assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME));
+            String err = displaceErr.toString();
+            assertTrue(err.contains("EPSG:3035") && err.contains("has been removed again"), err);
+        } finally {
+            removeLeftoverTestBaselineVersion();
+        }
+    }
+
+    @Test
+    void anErrorMidRunStillRemovesTheNewBaselineVersion() throws SQLException {
+        String[] args = newBaselineArgs("-md", csvMetaFileCompleteEN, "-mdL", "en");
+        InputStream originalIn = System.in;
+        // Confirms the baseline version, then fails at the metadata prompt the way an
+        // OutOfMemoryError or a failed class initialisation would: with an Error, not an Exception
+        System.setIn(new InputStream() {
+            private boolean answered;
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                if (answered) {
+                    throw new Error("simulated failure");
+                }
+                answered = true;
+                b[off] = 'y';
+                b[off + 1] = '\n';
+                return 2;
+            }
+
+            @Override
+            public int read() {
+                throw new UnsupportedOperationException();
+            }
+        });
+
+        try {
+            SymphonySetup setup = null;
+            Throwable escaped = null;
+            try {
+                setup = new SymphonySetup(args);
+            } catch (Throwable t) {
+                escaped = t;
+            }
+
+            assertNull(getDbInterface().baselineVersionIdByName(TEST_BASELINE_NAME),
+                "An Error must not leave the new baseline version behind");
+            assertNull(escaped, "The Error should be reported as a failed run");
+            assertTrue(setup.hasFailed());
+            assertTrue(displaceErr.toString().contains("simulated failure"), displaceErr.toString());
+        } finally {
+            System.setIn(originalIn);
+            removeLeftoverTestBaselineVersion();
+        }
     }
 
     @Test

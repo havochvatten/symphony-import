@@ -555,6 +555,19 @@ public class DbInterface {
             baselineVersion.getDescription(), baselineVersion.getValidFrom(), baselineVersion.getEcoFilePath(), baselineVersion.getPressureFilePath(), baselineVersion.getLocale());
     }
 
+    /**
+     * Removes a baseline version together with everything this tool couples to it. Undoes a
+     * new baseline installation that failed part way, so that it can be rerun: the name and
+     * the valid-from date of a baseline version must both be unique.
+     */
+    public void removeBaselineVersion(int bvId) throws SQLException, ParseException {
+        inTransaction("baseline version removal", conn -> {
+            clearCoupledData(bvId, ClearScope.BAND_METADATA);
+            qr.update(conn, String.format(
+                "DELETE FROM %s.baselineversion WHERE bver_id = ?", schema), bvId);
+        });
+    }
+
     static String titlesQuery(String schema, int bverId) {
         return String.format(
             "SELECT mb.metaband_id FROM %1$s.meta_bands mb " +

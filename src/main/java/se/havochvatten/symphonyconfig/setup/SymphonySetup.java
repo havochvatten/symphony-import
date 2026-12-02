@@ -503,19 +503,21 @@ public class SymphonySetup {
                         return;
                     }
 
-                    selectedBaselineVersion = db.getBaselineVersion(importNewBaselineVersion());
-                }
+                    int newBvId = importNewBaselineVersion();
+                    Thread removalOnInterrupt = removeOnInterrupt(newBvId);
 
-                if (setupCmd.hasOption("md")) {
-                    importMetadata();
-                }
-
-                if (setupCmd.hasOption("mx")) {
-                    importSensitivityMatrix();
-                }
-
-                if (setupCmd.hasOption("caF")) {
-                    importCalculationAreaPolygons();
+                    try {
+                        selectedBaselineVersion = db.getBaselineVersion(newBvId);
+                        importCoupledData();
+                    } catch (Throwable e) {
+                        // Throwable, not Exception: an OutOfMemoryError or a failed class
+                        // initialisation must not leave the half-installed version behind either
+                        throw withNewBaselineVersionRemoved(newBvId, e);
+                    } finally {
+                        runFinished(removalOnInterrupt);
+                    }
+                } else {
+                    importCoupledData();
                 }
 
             } catch (Exception e) {
@@ -563,6 +565,20 @@ public class SymphonySetup {
         }
     }
 
+
+    private void importCoupledData() throws Exception {
+        if (setupCmd.hasOption("md")) {
+            importMetadata();
+        }
+
+        if (setupCmd.hasOption("mx")) {
+            importSensitivityMatrix();
+        }
+
+        if (setupCmd.hasOption("caF")) {
+            importCalculationAreaPolygons();
+        }
+    }
 
     private void executeFromConfigFile() throws ParseException {
         String configFilePath = setupCmd.getOptionValue("f");
@@ -667,16 +683,87 @@ public class SymphonySetup {
             );
 
             int bvId = db.insertBaselineVersion(baselineVersionToInstall);
-            selectedBaselineVersion = db.getBaselineVersion(bvId);
-            updateMode = UpdateMode.UPDATE;
+            Thread removalOnInterrupt = removeOnInterrupt(bvId);
 
-            commonConfigImportSequence();
+            try {
+                selectedBaselineVersion = db.getBaselineVersion(bvId);
+                updateMode = UpdateMode.UPDATE;
+
+                commonConfigImportSequence();
+            } catch (Throwable e) {
+                throw withNewBaselineVersionRemoved(bvId, e);
+            } finally {
+                runFinished(removalOnInterrupt);
+            }
 
         } catch (SQLException e) {
             throw new ParseException("Database error: " + e.getMessage());
         } catch (Exception e) {
             throw new ParseException(e.getMessage());
         }
+    }
+
+    /**
+     * Removes the baseline version this run installed, once a later step of the same run has
+     * failed or been aborted. Otherwise the half-installed version would block a rerun, since
+     * its name and valid-from date are taken.
+     *
+     * @return the exception to report, naming the outcome of the removal
+     */
+    private ParseException withNewBaselineVersionRemoved(int bvId, Throwable cause) {
+        try {
+            db.removeBaselineVersion(bvId);
+            return new ParseException(describeFailure(cause) + System.lineSeparator()
+                + "The baseline version installed by this run has been removed again.");
+        } catch (Exception removalFailure) {
+            // Any exception: the original cause must still be reported
+            return new ParseException(describeFailure(cause) + System.lineSeparator()
+                + String.format("The baseline version installed by this run (id %d) could not be removed: %s%n"
+                    + "To finish it once the cause is fixed, import the rest with an update against baseline version id %d "
+                    + "(see IMPORT-CONFIG.md). To start over instead, the baseline version must first be deleted from "
+                    + "the database.",
+                    bvId, describeFailure(removalFailure), bvId));
+        }
+    }
+
+    /**
+     * Removes the new baseline version if the run is interrupted (Ctrl+C at a prompt, or a
+     * SIGTERM) before it has finished, the way a failure removes it. The native executable
+     * needs --install-exit-handlers for SIGINT to run shutdown hooks.
+     */
+    private Thread removeOnInterrupt(int bvId) {
+        Thread removal = new Thread(() -> {
+            System.err.println();
+            try {
+                db.removeBaselineVersion(bvId);
+                System.err.println("Interrupted: the baseline version installed by this run has been removed again.");
+            } catch (Exception e) {
+                System.err.printf("Interrupted: the baseline version installed by this run (id %d) could not be "
+                    + "removed: %s%n", bvId, describeFailure(e));
+            }
+        }, "remove-interrupted-baseline-version");
+        Runtime.getRuntime().addShutdownHook(removal);
+        return removal;
+    }
+
+    /** The run has finished, successfully or with the version removed: an interrupt now changes nothing. */
+    private static void runFinished(Thread removalOnInterrupt) {
+        try {
+            Runtime.getRuntime().removeShutdownHook(removalOnInterrupt);
+        } catch (IllegalStateException shutdownInProgress) {
+            // The JVM is already shutting down, and the hook is running or has run
+        }
+    }
+
+    /** A failure's message for the operator, naming database errors and errors as such. */
+    private static String describeFailure(Throwable failure) {
+        if (failure instanceof SQLException) {
+            return "Database error: " + failure.getMessage();
+        }
+        if (failure instanceof Error || failure.getMessage() == null) {
+            return failure.toString();
+        }
+        return failure.getMessage();
     }
 
     private void executeUpdateFromConfig() throws ParseException {

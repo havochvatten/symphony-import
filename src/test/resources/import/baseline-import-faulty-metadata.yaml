@@ -1,0 +1,15 @@
+# Invalid by design: the metadata file fails validation after the baseline version is inserted,
+# so the run must leave no baseline version behind.
+
+operation: newBaseline
+
+baseline:
+  name: test-import-tiff
+  validFrom: "2027-01-01"
+  locale: en
+  ecoPath: ../baseline/symphony-import-test-BaselineE.tiff
+  pressurePath: ../baseline/symphony-import-test-BaselineP.tiff
+
+metadata:
+  - file: metadata-faulty_empty-theme.csv
+    language: en

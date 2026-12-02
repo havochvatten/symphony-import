@@ -219,6 +219,9 @@
           <buildArgs>
             <buildArg>--no-fallback</buildArg>
             <buildArg>-H:+ReportExceptionStackTraces</buildArg>
+            <!-- Runs shutdown hooks on Ctrl+C (SIGINT), as the JVM does: a new baseline version is
+                 removed again when the run is interrupted -->
+            <buildArg>--install-exit-handlers</buildArg>
             <!-- Only the standard charsets are included by default; POI needs CP1252 for XLSX, and
                  CSV files can be in any charset -->
             <buildArg>-H:+AddAllCharsets</buildArg>

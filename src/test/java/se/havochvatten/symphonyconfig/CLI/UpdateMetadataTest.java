@@ -3,6 +3,7 @@ package se.havochvatten.symphonyconfig.CLI;
 import org.junit.jupiter.api.Test;
 import se.havochvatten.symphonyconfig.setup.SymphonySetup;
 import se.havochvatten.symphonyconfig.setup.model.Baseline;
+import se.havochvatten.symphonyconfig.setup.model.SymphonyBand;
 import se.havochvatten.symphonyconfig.setup.model.SymphonyCategory;
 
 import java.io.IOException;
@@ -303,6 +304,44 @@ class UpdateMetadataTest extends CliTestBase {
         assertEquals(4, bl.getComponents().get(SymphonyCategory.ECOSYSTEM).bands.size());
         assertEquals(4, bl.getComponents().get(SymphonyCategory.PRESSURE).bands.size());
         assertEquals(0, getDbInterface().countBandMetaValues(bvId, "Ecosystem", 1, "symphonytheme"));
+    }
+
+    @Test
+    void csvWithoutDefaultSelectedColumnStillImports() throws Exception {
+        String[] args = testCaseArgs("-u", "-md", csvMetaFileNoDefaultSelectedEN, "-mdL", "en", "-bv", String.valueOf(bvId));
+
+        queueInteraction(() -> {
+            SymphonySetup setup = new SymphonySetup(args);
+            assertFalse(setup.hasFailed(), displaceErr.toString());
+        }, "y");
+
+        // An omitted default_selected column parses as 'false' for every band, as documented
+        Baseline bl = getDbInterface().getBaseline(bvId);
+        for (SymphonyCategory cat : SymphonyCategory.values()) {
+            assertEquals(4, bl.getComponents().get(cat).bands.size());
+            assertTrue(bl.getComponents().get(cat).bands.values().stream().noneMatch(SymphonyBand::isDefaultSelected));
+        }
+    }
+
+    @Test
+    void csvHeadersAreMatchedIgnoringCaseAndSurroundingSpaces() throws Exception {
+        // Headers as a spreadsheet export may leave them: capitalised, with a trailing space
+        String[] args = testCaseArgs("-u", "-md", csvMetaFileUntidyHeadersEN, "-mdL", "en", "-bv", String.valueOf(bvId));
+
+        queueInteraction(() -> {
+            SymphonySetup setup = new SymphonySetup(args);
+            assertFalse(setup.hasFailed(), displaceErr.toString());
+        }, "y");
+
+        Baseline bl = getDbInterface().getBaseline(bvId);
+        for (SymphonyCategory cat : SymphonyCategory.values()) {
+            assertEquals(4, bl.getComponents().get(cat).bands.size());
+            assertTrue(bl.getComponents().get(cat).bands.values().stream().allMatch(SymphonyBand::isDefaultSelected),
+                "Every band is default_selected=true in the file");
+        }
+        assertEquals(1, getDbInterface().countBandMetaValues(bvId, "Ecosystem", 1, "symphonytheme"));
+        assertEquals(0, getDbInterface().countBandMetaValues(bvId, "Ecosystem", 1, "default_selected "),
+            "A header's surrounding spaces must not become part of a stored field name");
     }
 
     @Test
