@@ -67,3 +67,49 @@ with open(complete, 'rb') as f:
 with open(os.path.join(OUT, 'geotiff-4-bands-pixel-data-missing.tif'), 'wb') as f:
     f.write(head)
 os.remove(complete)
+
+# Grid comparison: each differs from geotiff-grid-reference.tif in one way, unless its name says otherwise
+create('geotiff-grid-reference.tif', 2)
+create('geotiff-grid-shifted-origin.tif', 2, geotransform=(4500125.0, 250.0, 0.0, 3800000.0, 0.0, -250.0))
+create('geotiff-grid-pixel-size-200.tif', 2, geotransform=(4500000.0, 200.0, 0.0, 3800000.0, 0.0, -200.0))
+create('geotiff-grid-size-5.tif', 2, size=5)
+create('geotiff-grid-size-5-pixel-size-200.tif', 2, size=5,
+       geotransform=(4500000.0, 200.0, 0.0, 3800000.0, 0.0, -200.0))
+sweref = osr.SpatialReference()
+sweref.ImportFromEPSG(3006)
+create('geotiff-grid-epsg-3006.tif', 2, crs=sweref.ExportToWkt())
+wgs84 = osr.SpatialReference()
+wgs84.ImportFromEPSG(4326)
+create('geotiff-grid-epsg-4326.tif', 2, crs=wgs84.ExportToWkt(),
+       geotransform=(36.0, 0.00224, 0.0, -1.0, 0.0, -0.00224))
+
+# The reference grid stored as PixelIsPoint: GDAL writes the tiepoint at the centre of the first pixel
+point = os.path.join(OUT, 'geotiff-grid-pixel-is-point.tif')
+ds = gdal.GetDriverByName('GTiff').Create(point, 4, 4, 2, gdal.GDT_Byte)
+ds.SetMetadataItem('AREA_OR_POINT', 'Point')
+ds.SetGeoTransform(GEOTRANSFORM)
+ds.SetProjection(LAEA)
+ds = None
+gdal.SetConfigOption('GTIFF_POINT_GEO_IGNORE', 'TRUE')
+assert gdal.Open(point).GetGeoTransform()[0] == 4500125.0, 'the fixture must be stored as PixelIsPoint'
+gdal.SetConfigOption('GTIFF_POINT_GEO_IGNORE', None)
+
+# The reference grid's CRS without its EPSG code, as from a .prj without an authority: user-defined GeoKeys
+LAEA_PROJ4 = '+proj=laea +lat_0=52 +lon_0={} +x_0=4321000 +y_0=3210000 +ellps=GRS80 +units=m +no_defs'
+for name, lon_0 in (('geotiff-grid-laea-without-code.tif', 10), ('geotiff-grid-laea-without-code-lon-0-11.tif', 11)):
+    without_code = osr.SpatialReference()
+    without_code.ImportFromProj4(LAEA_PROJ4.format(lon_0))
+    create(name, 2, crs=without_code.ExportToWkt())
+
+# The Kenya grid as GDAL writes it for ArcGIS: ModelType user-defined, GeographicType 4326
+create('geotiff-grid-epsg-4326-esri.tif', 2, ['GEOTIFF_KEYS_FLAVOR=ESRI_PE'], crs=wgs84.ExportToWkt(),
+       geotransform=(36.0, 0.00224, 0.0, -1.0, 0.0, -0.00224))
+
+# The Kenya grid with its GeoAsciiParams padded with an extra NUL, as some writers align tags.
+# GDAL reads it; the citation text is not part of the CRS.
+padded = os.path.join(OUT, 'geotiff-grid-epsg-4326-ascii-nul.tif')
+with open(os.path.join(OUT, 'geotiff-grid-epsg-4326.tif'), 'rb') as f:
+    content = f.read()
+assert content.count(b'WGS 84|\x00') == 1, 'expected one GeoAsciiParams citation to pad'
+with open(padded, 'wb') as f:
+    f.write(content.replace(b'WGS 84|\x00', b'WGS 8|\x00\x00'))

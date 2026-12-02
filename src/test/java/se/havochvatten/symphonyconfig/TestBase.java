@@ -48,6 +48,10 @@ public abstract class TestBase {
     protected static final String calculationAreaPackage = RESOURCES_PATH + "import/calcarea-package.gpkg";
     protected static final String calculationAreaPackageMaxValue = RESOURCES_PATH + "import/calcarea-package-maxvalue.gpkg";
     protected static final String calculationAreaPackageMaxValueFaulty = RESOURCES_PATH + "import/calcarea-package-maxvalue-faulty.gpkg";
+    protected static final String calculationAreaPackageEpsg3035 = RESOURCES_PATH + "import/calcarea-package-faulty-epsg3035.gpkg";
+    protected static final String calculationAreaPackageNoCrs = RESOURCES_PATH + "import/calcarea-package-faulty-no-crs.gpkg";
+    protected static final String calculationAreaPackageUndefinedSrs = RESOURCES_PATH + "import/calcarea-package-faulty-undefined-srs.gpkg";
+    protected static final String calculationAreaPackageCrs84 = RESOURCES_PATH + "import/calcarea-package-faulty-crs84.gpkg";
 
     public static final String TEST_TIFF_E_PATH = absoluteResourcePath("/baseline/symphony-import-test-BaselineE.tiff");
     public static final String TEST_TIFF_P_PATH = absoluteResourcePath("/baseline/symphony-import-test-BaselineP.tiff");

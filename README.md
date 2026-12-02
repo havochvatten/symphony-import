@@ -209,6 +209,14 @@ Georeferencing in `.tfw`/`.prj` files next to a plain TIFF is not accepted, sinc
 ```
 gdal_translate -a_srs <raster>.prj <raster> <new raster>
 ```
+Both rasters must also lie on the same grid: the same coordinate reference system, size, origin and pixel size. Symphony pairs the ecosystem and pressure values by pixel position and does not check this itself, so rasters on different grids would give wrong results without any error. A new baseline version is refused when the grids differ, and the error lists each difference. GDAL warps a raster onto the grid of the other, with the values given in the error:
+```
+gdalwarp -t_srs <crs> -tr <xres> <yres> -te <xmin> <ymin> <xmax> <ymax> <raster> <new raster>
+```
+Two rasters in the same coordinate reference system count as different when only one of them names its EPSG code, as happens with a `.prj` file without one. Assigning the code to the other is then enough:
+```
+gdal_translate -a_srs EPSG:<code> <raster> <new raster>
+```
 Only the tags of the rasters are read, not their pixel data, so the size of the files does not matter.
 
 ### Metadata
@@ -255,6 +263,12 @@ A valid sensitivity score must be present in each cell in the table body as a re
 
 ### Calculation areas
 Calculation areas should be provided as a [GeoPackage](www.geopackage.org) file containing the area polygons that are to be coupled to the baseline. All polygons should define two attributes, a 'name' attribute (either indicated by the `-caP`/`--calcAreaNameProperty` or defaulting to "name") and the 'matrixName' which will be used to determine (by 'name' - ie value of `sensitivitymatrix.sensm_name` column) which sensitivity matrix that calculations for spatial extents inside the specified area polygon will apply, by default.
+
+The GeoPackage must be in EPSG:4326 (WGS 84 longitude/latitude): Symphony stores the areas that way and projects them onto the raster grid when it calculates, and nothing reprojects them on import. A GeoPackage with layers in another coordinate reference system, or without one, is refused, naming the layers. GDAL reprojects the file, or assigns EPSG:4326 when the coordinates already are longitude/latitude but the CRS is missing:
+```
+ogr2ogr -t_srs EPSG:4326 <new>.gpkg <file>.gpkg
+ogr2ogr -a_srs EPSG:4326 <new>.gpkg <file>.gpkg
+```
 
 Additionally, calculation area polygons may define three optional properties: 'areaType', 'addMatrices' and 'maxValue'. If given, 'areaType' must be an integer value specifying a corresponding "area type" id (`areatype.atype_id` in the database) for the calculation area.  
 Please note that "area types" _can not_ presently be imported using this tool (see [Limitations](#limitations)).

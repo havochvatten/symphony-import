@@ -400,6 +400,7 @@ public class SymphonySetup {
             }
             String baselineVersionName = setupCmd.getOptionValue("bvN");
             checkExistingBaselineName(baselineVersionName);
+            validateBaselineRasters(setupCmd.getOptionValue("bvpE"), setupCmd.getOptionValue("bvpP"));
 
         } else {
             throw new ParseException("");
@@ -635,8 +636,7 @@ public class SymphonySetup {
             checkExistingBaselineName(bl.getName());
 
             // Validate GeoTIFF files
-            validateGeoTiffPath(ecoPath, "Ecosystem");
-            validateGeoTiffPath(pressurePath, "Pressure");
+            validateBaselineRasters(ecoPath, pressurePath);
 
             // Validate locale
             String locale = bl.getLocale() != null ? bl.getLocale() : "en";
@@ -913,7 +913,15 @@ public class SymphonySetup {
         }
     }
 
-    private void validateGeoTiffPath(String path, String type) throws ParseException {
+    /** Checks each raster on its own, then that both lie on the same grid. */
+    private void validateBaselineRasters(String ecoPath, String pressurePath) throws ParseException {
+        GeoTiff ecosystem = readBaselineRaster(ecoPath, "Ecosystem");
+        GeoTiff pressure = readBaselineRaster(pressurePath, "Pressure");
+        ecosystem.validateSameGrid(pressure);
+    }
+
+    /** Reads a raster's tags once, after checking that it exists and carries its own georeferencing. */
+    private GeoTiff readBaselineRaster(String path, String type) throws ParseException {
         Path filePath = Path.of(path).normalize();
 
         if (!Files.exists(filePath)) {
@@ -924,7 +932,9 @@ public class SymphonySetup {
             throw new ParseException(String.format("%s raster file not readable: %s", type, path));
         }
 
-        GeoTiff.read(path).validateGeoreferencing();
+        GeoTiff raster = GeoTiff.read(path);
+        raster.validateGeoreferencing();
+        return raster;
     }
 
     private CSVSettings getCSVSettings(ImportConfigFile config) {
@@ -1173,11 +1183,6 @@ public class SymphonySetup {
         }
 
         checkExistingBaselineValidFrom(bvValidDate);
-
-        for (Option rasterOption: new Option[]{ options.getOption("bvpE"), options.getOption("bvpP") }) {
-            String rasterFilePathValue = setupCmd.getOptionValue(rasterOption);
-            validateGeoTiffPath(rasterFilePathValue, rasterOption.getKey().equals("bvpE") ? "Ecosystem" : "Pressure");
-        }
 
         if (!ISO_LANG.contains(bvLocale)) {
             throw new ParseException(

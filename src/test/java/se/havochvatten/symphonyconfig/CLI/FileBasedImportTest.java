@@ -24,6 +24,9 @@ public class FileBasedImportTest extends CliTestBase {
     private static final String NATIONAL_AREAS_CONFIG_PATH = "src/test/resources/import/national-areas-import.yaml";
     private static final String MAXVALUE_CONFIG_PATH = "src/test/resources/import/baseline-import-maxvalue.yaml";
 
+    // Lies on another grid than the config file's rasters: other origin and size
+    private static final String OTHER_GRID_TIFF = absoluteResourcePath("/baseline/geotiff-grid-reference.tif");
+
     public FileBasedImportTest() {
         super(false);
     }
@@ -229,5 +232,18 @@ public class FileBasedImportTest extends CliTestBase {
                             errorOutput.contains("Error reading configuration file"),
                     "Should report missing config file error");
         });
+    }
+
+    @Test
+    void newBaselineFromAConfigFileStopsWhenTheStacksAreOnDifferentGrids() {
+        String[] args = testCaseArgs("-f", MINIMAL_CONFIG_PATH, "-bvpP", OTHER_GRID_TIFF);
+
+        // No answer queued: the import must stop before asking
+        queueInteraction(() -> assertTrue(new SymphonySetup(args).hasFailed()));
+
+        String err = displaceErr.toString();
+        assertTrue(err.contains("origin: ") && err.contains("gdalwarp"), err);
+        assertFalse(displaceOut.toString().contains("Pending baseline version installation"), displaceOut.toString());
+        assertNull(getDbInterface().getBaselineVersionByName("minimal-baseline"));
     }
 }
