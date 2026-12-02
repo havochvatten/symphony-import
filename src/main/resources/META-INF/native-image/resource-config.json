@@ -57,6 +57,10 @@
   }, {
     "pattern":"\\QMETA-INF/services/org.geotools.referencing.factory.ReferencingFactoryContainer\\E"
   }, {
+    "pattern":"\\QMETA-INF/services/org.geotools.referencing.operation.MathTransformProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/org.junit.platform.commons.support.scanning.ClasspathScanner\\E"
+  }, {
     "pattern":"\\QMETA-INF/services/org.junit.platform.engine.TestEngine\\E"
   }, {
     "pattern":"\\QMETA-INF/services/org.junit.platform.launcher.LauncherDiscoveryListener\\E"
@@ -70,6 +74,8 @@
     "pattern":"\\QMETA-INF/services/tech.units.indriya.spi.NumberSystem\\E"
   }, {
     "pattern":"\\Qbaseline/geotiff-crs-without-georeferencing.tif\\E"
+  }, {
+    "pattern":"\\Qbaseline/geotiff-grid-reference.tif\\E"
   }, {
     "pattern":"\\Qbaseline/symphony-import-test-BaselineE.tiff\\E"
   }, {
