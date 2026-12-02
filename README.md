@@ -20,6 +20,7 @@ The tool will work for specific MSP-Symphony release versions as shown in the ta
 |------------------------|--------------------------|
 | 1.0                    | <center>1.24.0</center>  |
 | 1.1                    | <center>1.25.0</center>  |
+| 1.2                    | <center>1.25.0, 1.26.0</center>  |
 
 ## Usage
 Below is the output of invoking the tool with the `-h` (usage) option, reflowed for width. 
@@ -422,7 +423,7 @@ mvn test -Pgraal-metadata
 
 ## Limitations
 
-The import tool presently (as of v1.1) doesn't provide functionality to insert or update 'area types' (used to differentiate matrix couplings and indicate 'coastal areas').  
+The import tool presently (as of v1.2) doesn't provide functionality to insert or update 'area types' (used to differentiate matrix couplings and indicate 'coastal areas').  
 For instances that require this feature, the db table `areatype` needs to be populated either using other database tools, alternately by utilizing the resource endpoint `/areatype` on a running instance. 
 
 ```pgsql
@@ -432,4 +433,4 @@ INSERT INTO symphony.areatype (atype_id, atype_name, atype_coastalarea) VALUES (
 
 However, the tool does support specifying pre-existing "area type" ids for calculation areas (see the [instruction for Calculation area import](#calculation-areas)).
 
-The import tool (as of v1.1) does not provide functionality to import "reliability partition" polygons.
+The import tool (as of v1.2) does not provide functionality to import "reliability partition" polygons.
